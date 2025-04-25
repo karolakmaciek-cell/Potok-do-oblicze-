@@ -44,7 +44,7 @@
               +----------------------+
               | OperationPipeline    |
               +----------------------+
-'''plaintext
+```plaintext
 
 ## 3.2 Opis Klas
 
