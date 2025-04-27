@@ -1,125 +1,133 @@
-# Projekt: Potok obliczeń na macierzach i wektorach
+# Dokumentacja wstępna projektu  
 
-## 1. Imiona i nazwiska autorów oraz temat projektu
+**Temat:**  
+Implementacja potoku (pipeline) do wykonywania operacji na macierzach i wektorach w C++  
 
-- **Maciej Karolak**
-- **Michał Lubański**
-- **Jakub Bałenkowski**
+**Autorzy:**  
+- Maciej Karolak 
+- Michał Lubański
+- Jakub Bałenkowski  
 
-**Temat projektu:** Implementacja potoku obliczeń działającego na macierzach i wektorach w C++.
+---
 
-## 2. Opis założeń przyjętych przez zespół
+## 2. Opis założeń przyjętych przez zespół  
+1. **Język i standard**  
+   - C++17 (z możliwością przejścia na C++20 w kolejnych iteracjach).  
+2. **Abstrakcja i rozszerzalność**  
+   - Oddzielenie reprezentacji danych (macierze, wektory) od operacji na nich.  
+   - Możliwość łatwego dodawania nowych operacji (dziedziczenie po klasie abstrakcyjnej `Operation`).  
+3. **Bezpieczeństwo pamięci**  
+   - Wykorzystanie RAII oraz `std::unique_ptr` / `std::shared_ptr` tam, gdzie to uzasadnione.  
+4. **Równoległość i wydajność**  
+   - Potok (pipeline) oparty o kolejkę zadań i pulę wątków (`std::thread` + `std::mutex`/`std::condition_variable`).  
+   - Minimalizacja kopiowania danych (przekazywanie przez referencję lub przenoszenie).  
+5. **Czytelność i jakość kodu**  
+   - Stosowanie wzorców projektowych tam, gdzie to sensowne (Factory Method dla tworzenia operacji).  
+   - Pokrycie krytycznych ścieżek testami jednostkowymi (Google Test lub Catch2).  
 
-1. **Język i standard:** C++17 (lub nowszy) z wykorzystaniem nowoczesnych mechanizmów zarządzania zasobami (RAII).  
-2. **Reprezentacja danych:** Klasy `Vector` i `Matrix` przechowujące dane w bezpieczny sposób, z możliwością dynamicznej alokacji i zwalniania pamięci.  
-3. **Architektura potoku:** Potok operacji (`Operation Pipeline`) umożliwiający sekwencyjne przetwarzanie operandów (macierzy/wektorów) poprzez łańcuch obiektów operacji.  
-4. **Rozszerzalność:** Możliwość dodawania nowych operacji (np. dodawanie, mnożenie, transpozycja) bez modyfikacji istniejących klas potoku.  
-5. **Testowalność:** Przygotowanie testów jednostkowych dla kluczowych komponentów.
+---
 
-## 3. Planowane klasy i ich relacje
+## 3. Planowane klasy i ich hierarchia  
 
-### 3.1. Hierarchia klas
+Entity (abstract)
+├─ Matrix
+│   ├─ pola:
+│   │   - size_t rows, cols
+│   │   - std::vector<double> data
+│   └─ metody:
+│       - Matrix(size_t r, size_t c)
+│       - double& operator()(size_t i, size_t j)
+│       - const double& operator()(size_t i, size_t j) const
+│       - size_t getRows() const
+│       - size_t getCols() const
+│
+├─ Vector
+│   ├─ pola:
+│   │   - size_t length
+│   │   - std::vector<double> data
+│   └─ metody:
+│       - Vector(size_t n)
+│       - double& operator[](size_t i)
+│       - const double& operator[](size_t i) const
+│       - size_t size() const
+│
+Operation (abstract)
+├─ pola:
+│   - std::string name
+│   - std::variant<Matrix, Vector> input1, input2 (opcjonalnie drugi operand)
+│   - std::variant<Matrix, Vector> result
+│
+└─ metody:
+    - Operation(const std::string& name)
+    - virtual void execute() = 0
+    - const std::string& getName() const
+    - const decltype(result)& getResult() const
 
-```plaintext
-             +----------------+
-             |  BaseOperand   |
-             +----------------+
-                     ^
-         +-----------+-----------+
-         |                       |
-   +-----------+           +-----------+
-   |  Vector   |           |  Matrix   |
-   +-----------+           +-----------+
+Konkretyzacje Operation:
+├─ MatrixAddition      : public Operation  
+│   └─ void execute() override  
+├─ MatrixMultiplication: public Operation  
+│   └─ void execute() override  
+├─ MatrixTranspose     : public Operation  
+│   └─ void execute() override  
+├─ MatrixDeterminant   : public Operation  
+│   └─ void execute() override  
+├─ VectorAddition      : public Operation  
+│   └─ void execute() override  
+├─ VectorDotProduct    : public Operation  
+│   └─ void execute() override  
+└─ VectorMagnitude     : public Operation  
+    └─ void execute() override
 
-             +----------------+
-             |  Operation     |
-             +----------------+
-                     |
-   +--------+--------+---------+-------+
-   |        |                  |       |
-+--------+ +--------+      +--------+ +---------+
-| AddOp  | | MulOp  |  ... | TransOp | | CustomOp |
-+--------+ +--------+      +--------+ +---------+
+Pipeline
+├─ pola:
+│   - std::queue<std::shared_ptr<Operation>> taskQueue
+│   - std::vector<std::thread> workers
+│   - std::mutex queueMutex
+│   - std::condition_variable cv
+│   - bool stopFlag
+│
+└─ metody:
+    - Pipeline(size_t numThreads)
+    - void addTask(std::shared_ptr<Operation> op)
+    - void start()
+    - void stop()
+    - void workerThreadLoop()
 
-              +----------------------+
-              | OperationPipeline    |
-              +----------------------+
-```plaintext
+---
 
-## 3.2 Opis Klas
+## 4. Planowany podział obowiązków w zespole  
 
-### Klasa `BaseOperand`
-- **Opis:** Abstrakcyjna klasa bazowa dla operandów (wektorów i macierzy).
-- **Pola:**
-  - `size_t rows, cols;`
-- **Metody:**
-  - `virtual void print(std::ostream& os) const = 0;` - Wirtualna metoda do wypisywania zawartości operandu do strumienia.
-  - `virtual ~BaseOperand();` - Wirtualny destruktor.
+| Osoba                | Zadania                                                                      |
+|----------------------|-------------------------------------------------------------------------------|
+| **Maciej Karolak**     | - Klasy `Entity`, `Matrix`, `Vector`<br>- Testy jednostkowe dla reprezentacji danych |
+| **Michał Lubański**       | - Klasa abstrakcyjna `Operation` i fabryka operacji (Factory Method)<br>- Operacje na macierzach (`MatrixAddition`, `MatrixMultiplication`) |
+| **Jakub Bałenkowski** | - Operacje na wektorach (`VectorAddition`, `VectorDotProduct`, `VectorMagnitude`)<br>- Implementacja `Pipeline`, wielowątkowość, synchronizacja |
 
-### Klasa `Vector : public BaseOperand`
-- **Opis:** Klasa reprezentująca wektor. Dziedziczy po `BaseOperand`.
-- **Pola:**
-  - `std::vector<double> data;` - Wektor przechowujący elementy typu `double`.
-- **Metody:**
-  - `Vector(size_t size);` - Konstruktor tworzący wektor o podanym rozmiarze.
-  - `double& operator[](size_t i);` - Operator dostępu do elementu wektora za pomocą indeksu.
-  - `size_t size() const;` - Metoda zwracająca rozmiar wektora.
-  - `void print(std::ostream& os) const override;` - Implementacja metody `print` dla wektora.
+---
 
-### Klasa `Matrix : public BaseOperand`
-- **Opis:** Klasa reprezentująca macierz. Dziedziczy po `BaseOperand`.
-- **Pola:**
-  - `std::vector<std::vector<double>> data;` - Dwuwymiarowy wektor przechowujący elementy macierzy typu `double`.
-- **Metody:**
-  - `Matrix(size_t rows, size_t cols);` - Konstruktor tworzący macierz o podanej liczbie wierszy i kolumn.
-  - `double& at(size_t i, size_t j);` - Metoda dostępu do elementu macierzy na pozycji `(i, j)`.
-  - `std::pair<size_t,size_t> size() const;` - Metoda zwracająca parę reprezentującą wymiary macierzy (liczba wierszy, liczba kolumn).
-  - `void print(std::ostream& os) const override;` - Implementacja metody `print` dla macierzy.
+## 5. Zestaw zadań (Issues) i kroki milowe (Milestones)
 
-### Klasa `Operation`
-- **Opis:** Abstrakcyjna klasa bazowa dla operacji wykonywanych na operandach. Implementuje wzorzec łańcucha odpowiedzialności (Chain of Responsibility).
-- **Pola:**
-  - `std::shared_ptr<Operation> next;` - Wskaźnik na następną operację w łańcuchu.
-- **Metody:**
-  - `virtual std::unique_ptr<BaseOperand> execute(const BaseOperand& input) const = 0;` - Wirtualna metoda wykonująca operację na danym operandzie.
-  - `void setNext(std::shared_ptr<Operation> nextOp);` - Metoda ustawiająca następną operację w łańcuchu.
-  - `virtual ~Operation();` - Wirtualny destruktor.
+### Milestone 1: Fundamenty reprezentacji danych  
+- **Issue #1:** Utworzyć klasę `Entity` (abstrakcyjna).  
+- **Issue #2:** Implementacja klasy `Matrix` (+ testy).  
+- **Issue #3:** Implementacja klasy `Vector` (+ testy).  
+- **Milestone 1 Done:** Reprezentacja macierzy i wektorów z pokryciem testów.
 
-### Przykładowe operacje (`AddOp`, `MulOp`, `TransOp`)
-- **Opis:** Konkretne klasy operacji, które dziedziczą po klasie `Operation` i implementują metodę `execute(...)`, wykonując odpowiednie przekształcenia (dodawanie, mnożenie, transpozycja itp.). Szczegóły implementacji tych klas zostaną dodane w dalszej części dokumentacji.
+### Milestone 2: Operacje na macierzach i wektorach  
+- **Issue #4:** Klasa `Operation` (interfejs, pola wspólne).  
+- **Issue #5:** `MatrixAddition` + testy.  
+- **Issue #6:** `MatrixMultiplication` + testy.  
+- **Issue #7:** `VectorAddition`, `VectorDotProduct`, `VectorMagnitude` + testy.  
+- **Milestone 2 Done:** Podstawowe operacje zaimplementowane i przetestowane.
 
-### Klasa `OperationPipeline`
-- **Opis:** Klasa zarządzająca sekwencją operacji do wykonania na operandzie.
-- **Pola:**
-  - `std::shared_ptr<Operation> head;` - Wskaźnik na pierwszą operację w łańcuchu (głowę potoku).
-- **Metody:**
-  - `void addOperation(std::shared_ptr<Operation> op);` - Metoda dodająca operację na koniec potoku.
-  - `std::unique_ptr<BaseOperand> run(const BaseOperand& input) const;` - Metoda uruchamiająca potok operacji na danym operandzie wejściowym.
+### Milestone 3: Potok i wielowątkowość  
+- **Issue #8:** Projekt klasy `Pipeline` (kolejka, synchronizacja).  
+- **Issue #9:** Implementacja i testy `Pipeline` z wielowątkowością.  
+- **Issue #10:** Integracja operacji z potokiem (przykładowy scenariusz).  
+- **Milestone 3 Done:** Pełny pipeline operacji z uruchomionymi wątkami.
 
-## 4. Podział Obowiązków w Zespole
-
-- **Maciej Karolak:**
-  - Implementacja klas `Vector` i `Matrix` oraz podstawowych testów dla operandów.
-- **Michał Lubański:**
-  - Projekt i implementacja klas dziedziczących po `Operation` (dodawanie, mnożenie, transpozycja).
-- **Jakub Bałenkowski:**
-  - Implementacja i testy dla `OperationPipeline`, integracja modułów oraz dokumentacja techniczna.
-
-## 5. Zestaw Zadań (Issues) i Kamienie Milowe (Milestones)
-
-### Milestone 1: Podstawowa struktura operandów
-- **#1**: Utworzyć klasę `BaseOperand`, `Vector`, `Matrix`
-- **#2**: Napisać podstawowe testy jednostkowe dla `Vector` i `Matrix`
-
-### Milestone 2: Podstawowe operacje matematyczne
-- **#3**: Zaimplementować interfejs `Operation`
-- **#4**: Utworzyć `AddOp` i `MulOp`
-- **#5**: Napisać testy jednostkowe dla `AddOp` i `MulOp`
-
-### Milestone 3: Pipeline i integracja
-- **#6**: Implementacja `OperationPipeline` i metody `run()`
-- **#7**: Integracja wszystkich modułów i end-to-end test
-
-### Milestone 4: Pierwsza wersja demo
-- **#8**: Przygotować prosty program demo wypisujący powitanie ("Witaj w symulatorze")
-- **#9**: Dokumentacja i przegląd kodu przed wersją alpha
+### Dodatkowe zadania (opcjonalne)  
+- **Issue #11:** `MatrixTranspose` i `MatrixDeterminant` + testy.  
+- **Issue #12:** Obsługa wyjątków i walidacja wymiarów.  
+- **Issue #13:** Optymalizacje wydajności (przenoszenie, cache-friendly layout).  
