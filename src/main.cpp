@@ -1,41 +1,46 @@
 ﻿#include <iostream>
 #include <memory>
 #include <thread>
-#include <chrono>
+#include <mutex>
+#include <FL/Fl.H>
 
-#include "Matrix.h"
-#include "MatrixSubtraction.h"
 #include "Pipeline.h"
+#include "MatrixCalculatorWindow.h"
+#include "Matrix.h"
 
-// Helper class to access protected members
-    class AccessibleSubtraction : public MatrixSubtraction {
-    public:
-        using MatrixSubtraction::MatrixSubtraction;  // dziedziczymy konstruktory z klasy bazowej
-        using MatrixSubtraction::input1;
-        using MatrixSubtraction::input2;
-        using MatrixSubtraction::getResult;
-    };
+std::shared_ptr<Matrix> matrixA;
+std::shared_ptr<Matrix> matrixB;
+std::mutex matrixMutex;
+std::mutex guiMutex;
+std::unique_ptr<Pipeline> g_matrixTaskPipeline;
 
-int main() {
-    Matrix A(2, 2);
-    A.setFromVector(2, 2, { 1, 2, 3, 4 });
+int main(int argc, char **argv)
+{
+    Fl::scheme("gtk+");
 
-    Matrix B(2, 2);
-    B.setFromVector(2, 2, { 4, 3, 2, 1 });
+    std::cout << "Główny: Inicjalizowanie potoku..." << std::endl;
+    unsigned int num_threads = std::max(1u, std::thread::hardware_concurrency() > 1 ? std::thread::hardware_concurrency() - 1 : 1u);
+    g_matrixTaskPipeline = std::make_unique<Pipeline>(num_threads);
+    g_matrixTaskPipeline->start();
+    std::cout << "Główny: Potok uruchomiony z " << g_matrixTaskPipeline->getWorkerCount() << " wątkami." << std::endl;
 
-    auto op = std::make_shared<AccessibleSubtraction>("Subtraction", nullptr, nullptr);
-    op->input1 = std::make_shared<Matrix>(A);
-    op->input2 = std::make_shared<Matrix>(B);
+    MatrixCalculatorWindow window(630, 480, "Potok do obliczeń na macierzach i wektorach");
+    window.show(argc, argv);
+    std::cout << "Główny: Okno FLTK wyświetlone." << std::endl;
 
-    Pipeline pipeline(2);
-    pipeline.start();
-    pipeline.addTask(op);
+    window.updateMessage("Witaj w kalkulatorze macierzy. Załaduj Macierz A i B, aby rozpocząć.");
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::cout << "Główny: Wchodzenie do niestandardowej pętli zdarzeń FLTK (Fl::wait() + Fl::check())." << std::endl;
+    while (window.shown())
+    {
+        Fl::wait(0.01);
+        std::lock_guard<std::mutex> lock(guiMutex);
+        Fl::check();
+    }
 
-    std::cout << "Wynik:\n";
-    op->getResult()->print();
+    std::cout << "Główny: Pętla zdarzeń FLTK zakończona. Zatrzymywanie potoku..." << std::endl;
+    g_matrixTaskPipeline->stop();
+    std::cout << "Główny: Potok zatrzymany. Zamykanie programu." << std::endl;
 
-    pipeline.stop();
     return 0;
 }

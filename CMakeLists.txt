@@ -1,23 +1,37 @@
-﻿cmake_minimum_required(VERSION 3.15)  # ważne: >= 3.15
+﻿cmake_minimum_required(VERSION 3.15) 
 project(MatrixProject)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_BUILD_TYPE Debug)
 
-# Wymuś dynamiczny runtime (/MD lub /MDd)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
-# Matrix library
 add_library(matrix_lib
     src/Matrix.cpp
 )
 target_include_directories(matrix_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-# Main executable
-add_executable(main_exec src/main.cpp)
+
+add_executable(main_exec
+    src/main.cpp
+    src/MatrixCalculatorWindow.cpp
+    src/Pipeline.cpp
+    src/MatrixAddition.cpp
+    src/MatrixMultiplication.cpp
+    src/MatrixSubtraction.cpp
+    src/MatrixTranspose.cpp
+    src/Entity.cpp 
+)
+
+target_include_directories(main_exec PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
 target_link_libraries(main_exec PRIVATE matrix_lib)
 
-# GTest
+
+find_package(Threads REQUIRED)
+target_link_libraries(main_exec PRIVATE Threads::Threads)
+
+
 include(FetchContent)
 FetchContent_Declare(
   googletest
@@ -28,11 +42,8 @@ FetchContent_MakeAvailable(googletest)
 
 enable_testing()
 
-# Test executable
 add_executable(matrix_tests tests/test_matrix.cpp)
 target_link_libraries(matrix_tests PRIVATE matrix_lib gtest gtest_main)
 target_include_directories(matrix_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-# include(GoogleTest)
-# gtest_discover_tests(matrix_tests)
 add_test(NAME MatrixTest COMMAND matrix_tests)

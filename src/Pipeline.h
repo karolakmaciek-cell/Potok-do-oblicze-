@@ -1,31 +1,33 @@
-#pragma once
+#ifndef PIPELINE_H
+#define PIPELINE_H
 
-#include <queue>
 #include <vector>
+#include <queue>
 #include <thread>
 #include <mutex>
 #include <condition_variable>
-#include <memory>
-#include <atomic>
+#include <functional>
 
-#include "Operation.h"
-
-class Pipeline {
+class Pipeline
+{
 public:
-    explicit Pipeline(size_t numThreads = std::thread::hardware_concurrency());
+    Pipeline(size_t numThreads);
     ~Pipeline();
 
-    void addTask(const std::shared_ptr<Operation>& operation);
     void start();
     void stop();
+    void addTask(std::function<void()> task);
+    size_t getWorkerCount() const; 
 
 private:
-    void workerThreadLoop();
-
-    std::queue<std::shared_ptr<Operation>> taskQueue;
     std::vector<std::thread> workers;
+    std::queue<std::function<void()>> taskQueue;
     std::mutex queueMutex;
     std::condition_variable cv;
-    std::atomic<bool> stopFlag;
+    bool stopFlag;
     bool running;
+
+    void workerThreadLoop();
 };
+
+#endif 

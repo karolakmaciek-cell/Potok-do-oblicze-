@@ -1,17 +1,22 @@
 #include "Matrix.h"
+#include <iostream> 
+#include <stdexcept> 
 
-Matrix::Matrix(size_t rows, size_t cols, double initial_value):data(rows, std::vector<double>(cols, initial_value)){}
+Matrix::Matrix(size_t rows_val, size_t cols_val, double initial_value)
+    : data(rows_val, std::vector<double>(cols_val, initial_value)) {}
 
 size_t Matrix::rows() const
 {
     return data.size();
 }
 
-size_t Matrix::cols() const{
+size_t Matrix::cols() const
+{
     return data.empty() ? 0 : data[0].size();
 }
 
-std::string Matrix::type() const{
+std::string Matrix::type() const
+{
     return "Matrix";
 }
 
@@ -19,41 +24,41 @@ void Matrix::set(size_t row, size_t col, double value)
 {
     if (row >= rows() || col >= cols())
     {
-        throw std::out_of_range("Index out of range");
+        throw std::out_of_range("Matrix::set - Index out of range");
     }
-    data[row][col] = value; 
+    data[row][col] = value;
 }
 
-double Matrix::get(size_t row, size_t col)
-{
+double Matrix::get(size_t row, size_t col) const
+{ 
     if (row >= rows() || col >= cols())
     {
-        throw std::out_of_range("Index out of range");
+        throw std::out_of_range("Matrix::get - Index out of range");
     }
     return data[row][col];
 }
 
-void Matrix::setFromVector(size_t rows, size_t cols, const std::vector<double> &values) 
+void Matrix::setFromVector(size_t rows_new, size_t cols_new, const std::vector<double> &values)
 {
-    if (values.size() != rows * cols)
+    if (values.size() != rows_new * cols_new)
     {
-        throw std::invalid_argument("Number of values does not match matrix dimensions");
+        throw std::invalid_argument("Matrix::setFromVector - Number of values does not match matrix dimensions");
     }
 
     data.clear();
-    data.resize(rows);
-    for (size_t i = 0; i < rows; ++i)
+    data.resize(rows_new);
+    for (size_t i = 0; i < rows_new; ++i)
     {
-        data[i].resize(cols);
-        for (size_t j = 0; j < cols; ++j)
+        data[i].resize(cols_new);
+        for (size_t j = 0; j < cols_new; ++j)
         {
-            data[i][j] = values[i * cols + j];
+            data[i][j] = values[i * cols_new + j];
         }
     }
 }
 
 void Matrix::print() const
-{
+{ 
     for (const auto &row : data)
     {
         std::cout << "[ ";
